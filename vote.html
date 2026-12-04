@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1114">
+<title>A Day in 2046 · Class vote</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1114;--ink:#f6f5f2;--dim:rgba(246,245,242,.62);--sky:#b9dcf5;--warm:#ffd6a3;--line:rgba(255,255,255,.2)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{min-height:100svh;background:radial-gradient(120% 70% at 50% 0%,#1b2a33,var(--bg) 60%);color:var(--ink);font:400 16px/1.45 'Geist',system-ui,sans-serif;display:flex;flex-direction:column;
+  padding:calc(18px + env(safe-area-inset-top)) 18px calc(26px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased}
+.top{display:flex;justify-content:space-between;align-items:center;font:500 10.5px/1 'Geist Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#9fe3b4;box-shadow:0 0 8px #9fe3b4;margin-right:7px;vertical-align:1px}
+.dot.off{background:#ff8f80;box-shadow:0 0 8px #ff8f80}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:460px;width:100%;margin:0 auto}
+.ey{font:500 10.5px/1 'Geist Mono',monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--warm);margin-bottom:10px}
+h1{font:italic 400 2.2rem/1.08 'Instrument Serif',Georgia,serif;margin:0 0 10px}
+.sub{color:var(--dim);margin:0 0 22px;font-size:14.5px}
+.opts{display:flex;flex-direction:column;gap:12px}
+button.opt{text-align:left;cursor:pointer;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:18px;padding:17px 18px;color:var(--ink);font:500 17px/1.3 'Geist',sans-serif;transition:background .2s,border-color .2s,transform .2s;-webkit-tap-highlight-color:transparent}
+button.opt small{display:block;margin-top:5px;font:400 12px/1.35 'Geist Mono',monospace;color:var(--dim)}
+button.opt:active{transform:scale(.98)}
+button.opt.picked{background:rgba(185,220,245,.18);border-color:var(--sky);box-shadow:0 0 0 2px rgba(185,220,245,.25)}
+.status{margin-top:16px;font:400 12.5px/1.4 'Geist Mono',monospace;color:var(--warm);min-height:1.4em;text-align:center}
+.wait{text-align:center}
+.wait .ring{width:54px;height:54px;margin:0 auto 18px;border-radius:50%;border:1.5px solid rgba(185,220,245,.5);position:relative}
+.wait .ring::after{content:"";position:absolute;inset:-1.5px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--sky);animation:spin 1.6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.win{margin-top:6px;padding:14px 16px;border-radius:16px;background:rgba(185,220,245,.1);border:1px solid rgba(185,220,245,.35);font:500 17px/1.35 'Geist',sans-serif;color:var(--sky)}
+.err{color:#ff8f80}
+</style>
+<script src="firebase-config.js"></script>
+</head>
+<body>
+<div class="top"><span><span class="dot" id="dot"></span>Room <b id="rm"></b></span><span id="sc">A Day in 2046</span></div>
+<main id="app"><div class="wait"><div class="ring"></div><h1>Connecting…</h1></div></main>
+
+<script type="module">
+const app=document.getElementById('app'),sc=document.getElementById('sc'),dot=document.getElementById('dot');
+const room=(new URLSearchParams(location.search).get('room')||'2046').replace(/[^\w-]/g,'').slice(0,24)||'2046';
+document.getElementById('rm').textContent=room;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const URL_=window.DAY2046_FIREBASE_URL;
+if(!URL_){app.innerHTML='<div class="wait"><h1 class="err">Not set up yet</h1><p class="sub">The class vote has no database address yet (firebase-config.js).</p></div>';throw new Error('no firebase url')}
+const {initializeApp}=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js');
+const {getDatabase,ref,set,onValue,onDisconnect}=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js');
+const db=getDatabase(initializeApp({databaseURL:URL_}));
+
+let vid=localStorage.getItem('day2046_vid');
+if(!vid){vid='v'+Math.random().toString(36).slice(2,10);localStorage.setItem('day2046_vid',vid)}
+const me=ref(db,`rooms/${room}/players/${vid}`);
+onValue(ref(db,'.info/connected'),s=>{const on=!!s.val();dot.classList.toggle('off',!on);if(on){set(me,true);onDisconnect(me).remove()}});
+
+let round=null,pick=null;
+function waiting(title,sub){app.innerHTML=`<div class="wait"><div class="ring"></div><h1>${title}</h1><p class="sub">${sub}</p></div>`}
+waiting('You’re in','Watch the big screen. The options appear here whenever Yue has to decide.');
+onValue(ref(db,`rooms/${room}/current`),snap=>{const d=snap.val();
+  if(!d||!d.open){round=null;pick=null;sc.textContent=d&&d.scene?d.scene:'A Day in 2046';
+    if(d&&d.winner)app.innerHTML=`<div class="wait"><div class="ey">The class decided</div><h1>Majority chose</h1><div class="win">${esc(d.winner)}</div><p class="sub" style="margin-top:18px">Watch the screen for what happens next.</p></div>`;
+    else waiting('You’re in','Watch the big screen. The options appear here whenever Yue has to decide.');
+    return}
+  if(d.roundId!==round){round=d.roundId;pick=localStorage.getItem('day2046_pick_'+round)}
+  sc.textContent=d.scene||'Live';
+  app.innerHTML=`<div class="ey">Vote now · majority decides</div><h1>${esc(d.q||'What should Yue do?')}</h1><p class="sub">Tap one. You can change your vote until the host closes it.</p>
+<div class="opts">${(d.opts||[]).map(([v,l,s])=>`<button class="opt${pick===v?' picked':''}" data-v="${esc(v)}">${esc(l)}${s?`<small>${esc(s)}</small>`:''}</button>`).join('')}</div><div class="status" id="st">${pick?'Vote sent ✓':''}</div>`;
+  app.querySelectorAll('button.opt').forEach(b=>b.onclick=()=>{pick=b.dataset.v;localStorage.setItem('day2046_pick_'+round,pick);
+    app.querySelectorAll('button.opt').forEach(x=>x.classList.toggle('picked',x===b));
+    set(ref(db,`rooms/${room}/votes/${round}/${vid}`),pick).then(()=>{document.getElementById('st').textContent='Vote sent ✓'}).catch(()=>{document.getElementById('st').textContent='Couldn’t send. Check your connection.'});
+    if(navigator.vibrate)navigator.vibrate(15)})});
+</script>
+</body>
+</html>
